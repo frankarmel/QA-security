@@ -1,0 +1,62 @@
+# Ruff configuration for QA Security Platform Backend
+
+[tool.ruff]
+# Line length
+line-length = 100
+
+# Include these files
+include = ["*.py"]
+
+# Exclude these directories
+exclude = [
+    ".git",
+    ".venv",
+    "venv",
+    "__pycache__",
+    ".pytest_cache",
+    ".mypy_cache",
+    "dist",
+    "build",
+    ".eggs",
+    "*.egg-info",
+]
+
+# Linting rules to enable
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # Pyflakes
+    "I",      # isort
+    "N",      # pep8-naming
+    "D",      # pydocstyle
+    "UP",     # pyupgrade
+    "B",      # flake8-bugbear
+    "A",      # flake8-builtins
+    "C4",     # flake8-comprehensions
+    "T10",    # flake8-debugger
+    "T20",    # flake8-print
+    "RUF",    # Ruff-specific
+]
+
+# Ignore specific rules
+ignore = [
+    "D100",   # Missing module docstring
+    "D104",   # Missing package docstring
+    "D203",   # Blank line before class docstring (conflicts with D211)
+    "D213",   # Multi-line docstring summary should start at second line
+]
+
+# Per-file ignores
+[tool.ruff.per-file-ignores]
+"__init__.py" = ["F401", "E402"]
+"tests/*" = ["D100", "D101", "D102", "D103"]
+
+[tool.ruff.isort]
+# Configure isort options
+profile = "black"
+known-third-party = ["fastapi", "sqlalchemy", "pydantic"]
+known-first-party = ["app"]
+
+[tool.ruff.pydocstyle]
+# Configure docstring style
+convention = "google"

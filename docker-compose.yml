@@ -1,0 +1,66 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:16-alpine
+    container_name: qa_security_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: qa_security_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - qa_network
+
+  # OWASP ZAP (Security Scanner)
+  zap:
+    image: owasp/zap2docker-stable:latest
+    container_name: qa_security_zap
+    command: zap-x.sh -config api.disablekey=true
+    ports:
+      - "8080:8080"
+      - "8090:8090"
+    environment:
+      - JAVA_TOOL_OPTIONS=-Xmx2g
+    volumes:
+      - zap_data:/home/zap/.ZAP
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/json/core/action/version"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - qa_network
+
+  # Locust (Load Testing) - Optional
+  locust:
+    image: locustio/locust:latest
+    container_name: qa_security_locust
+    ports:
+      - "8089:8089"
+    volumes:
+      - ./backend/locustfiles:/home/locust/locustfiles
+    environment:
+      - LOCUST_HEADLESS=true
+    networks:
+      - qa_network
+    command: -f /home/locust/locustfiles/sample.py --host=http://localhost:3000
+
+volumes:
+  postgres_data:
+    driver: local
+  zap_data:
+    driver: local
+
+networks:
+  qa_network:
+    driver: bridge
