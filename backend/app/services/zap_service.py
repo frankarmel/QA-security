@@ -56,7 +56,7 @@ class ZAPService:
     async def is_healthy(self) -> bool:
         """Vérifie que ZAP est accessible"""
         try:
-            response = self._make_request("/JSON/core/action/version")
+            response = self._make_request("/JSON/core/view/version/")
             return response.status_code == 200
         except Exception:
             return False
@@ -67,32 +67,36 @@ class ZAPService:
         credential: Optional[str] = None
     ) -> str:
         """
-        Démarre un scan actif ZAP sur la cible
-        
-        Args:
-            target_url: URL de l'application à tester
-            credential: Credential optionnel au format "username:password"
-        
-        Returns:
-            scan_id: ID du scan
+        Démarre un scan ZAP sur la cible
         """
         try:
-            params = {
-                'url': target_url,
-                'recurse': 'true',
-                'inScopeOnly': 'false',
-                'enableAllPassiveScanners': 'true'
-            }
+            # Étape 1 : Spider la cible d'abord
+            spider_params = {'url': target_url, 'recurse': 'true'}
+            spider_response = self._make_request(
+                "/JSON/spider/action/scan",
+                params=spider_params
+            )
+            spider_id = spider_response.json().get('scan', '0')
             
+            # Attendre que le spider finisse (max 60s)
+            for _ in range(12):
+                await asyncio.sleep(5)
+                status_resp = self._make_request(
+                    "/JSON/spider/view/status",
+                    params={'scanId': spider_id}
+                )
+                if int(status_resp.json().get('status', 0)) >= 100:
+                    break
+
+            # Étape 2 : Lancer le scan actif
+            params = {'url': target_url, 'recurse': 'true'}
             response = self._make_request(
                 "/JSON/ascan/action/scan",
                 params=params
             )
-            
             data = response.json()
             if 'scan' in data:
-                scan_id = data['scan']
-                return str(scan_id)
+                return str(data['scan'])
             else:
                 raise Exception(f"Unexpected ZAP response: {data}")
         except Exception as e:

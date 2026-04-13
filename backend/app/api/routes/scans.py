@@ -12,10 +12,11 @@ from app.db.database import get_db
 from app.db.models import ScanResult, Project, Credential
 from app.schemas.scan import (
     ZAPScanCreate, LocustScanCreate, ScanResultResponse,
-    ZAPResultResponse, LocustResultResponse, ScanStatusResponse
+    ZAPResultResponse, LocustResultResponse, ScanStatusResponse, K6ScanCreate
 )
 from app.services.zap_service import get_zap_service
 from app.services.locust_service import get_locust_service
+from app.services.k6_service import get_k6_service
 from app.core.security import CredentialEncryption
 
 router = APIRouter()
@@ -129,7 +130,9 @@ async def start_locust_scan(
         target_url=str(scan_data.target_url),
         num_users=scan_data.load_test_users,
         spawn_rate=scan_data.load_test_spawn_rate,
-        run_time=scan_data.load_test_duration
+        run_time=scan_data.load_test_duration,
+        login_email=scan_data.login_email,
+        login_password=scan_data.login_password,
     )
     
     return LocustResultResponse(
@@ -145,6 +148,58 @@ async def start_locust_scan(
         load_test_duration=scan.load_test_duration,
         metrics_json=scan.metrics_json or {}
     )
+
+
+@router.post("/k6/start", status_code=status.HTTP_201_CREATED)
+async def start_k6_scan(
+    project_id: UUID,
+    scan_data: K6ScanCreate,
+    background_tasks: BackgroundTasks,
+    db: AsyncSession = Depends(get_db)
+):
+    """Démarre un test de charge avec K6"""
+    result = await db.execute(select(Project).where(Project.id == project_id))
+    project = result.scalars().first()
+    if not project:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Project not found")
+
+    scan = ScanResult(
+        project_id=project_id,
+        scan_type="k6",
+        scan_name=scan_data.scan_name or f"K6 Test {__import__('datetime').datetime.utcnow().isoformat()}",
+        target_url=str(scan_data.target_url),
+        status="in_progress",
+        load_test_users=scan_data.load_test_users,
+        load_test_duration=scan_data.load_test_duration,
+    )
+    db.add(scan)
+    await db.commit()
+    await db.refresh(scan)
+
+    background_tasks.add_task(
+        _run_k6_scan_async,
+        scan_id=scan.id,
+        db=db,
+        target_url=str(scan_data.target_url),
+        num_users=scan_data.load_test_users,
+        run_time=scan_data.load_test_duration,
+        login_email=scan_data.login_email,
+        login_password=scan_data.login_password,
+    )
+
+    return {
+        "id": scan.id,
+        "project_id": scan.project_id,
+        "scan_type": scan.scan_type,
+        "scan_name": scan.scan_name,
+        "target_url": scan.target_url,
+        "status": scan.status,
+        "scan_date": scan.scan_date,
+        "created_at": scan.created_at,
+        "load_test_users": scan.load_test_users,
+        "load_test_duration": scan.load_test_duration,
+        "metrics_json": {},
+    }
 
 
 @router.get("/{scan_id}/status", response_model=ScanStatusResponse)
@@ -178,7 +233,7 @@ async def get_scan_status(
     )
 
 
-@router.get("/{scan_id}/results", response_model=ZAPResultResponse)
+@router.get("/{scan_id}/results")
 async def get_scan_results(
     scan_id: UUID,
     db: AsyncSession = Depends(get_db)
@@ -195,39 +250,37 @@ async def get_scan_results(
             detail="Scan not found"
         )
     
+    base = {
+        "id": scan.id,
+        "project_id": scan.project_id,
+        "scan_type": scan.scan_type,
+        "scan_name": scan.scan_name,
+        "target_url": scan.target_url,
+        "status": scan.status,
+        "scan_date": scan.scan_date,
+        "created_at": scan.created_at,
+        "completed_at": scan.completed_at,
+        "execution_time_seconds": scan.execution_time_seconds,
+    }
+
     if scan.scan_type == "zap":
-        return ZAPResultResponse(
-            id=scan.id,
-            project_id=scan.project_id,
-            scan_type=scan.scan_type,
-            scan_name=scan.scan_name,
-            target_url=scan.target_url,
-            status=scan.status,
-            scan_date=scan.scan_date,
-            created_at=scan.created_at,
-            completed_at=scan.completed_at,
-            execution_time_seconds=scan.execution_time_seconds,
-            vulnerabilities_json=scan.vulnerabilities_json or [],
-            vulnerability_count=scan.vulnerability_count or 0,
-            critical_count=scan.critical_count or 0,
-            high_count=scan.high_count or 0,
-            medium_count=scan.medium_count or 0,
-            low_count=scan.low_count or 0,
-            zap_scan_id=scan.zap_scan_id
-        )
+        return {
+            **base,
+            "vulnerabilities_json": scan.vulnerabilities_json or [],
+            "vulnerability_count": scan.vulnerability_count or 0,
+            "critical_count": scan.critical_count or 0,
+            "high_count": scan.high_count or 0,
+            "medium_count": scan.medium_count or 0,
+            "low_count": scan.low_count or 0,
+            "zap_scan_id": scan.zap_scan_id,
+        }
     else:
-        return ZAPResultResponse(
-            id=scan.id,
-            project_id=scan.project_id,
-            scan_type=scan.scan_type,
-            scan_name=scan.scan_name,
-            target_url=scan.target_url,
-            status=scan.status,
-            scan_date=scan.scan_date,
-            created_at=scan.created_at,
-            completed_at=scan.completed_at,
-            execution_time_seconds=scan.execution_time_seconds
-        )
+        return {
+            **base,
+            "metrics_json": scan.metrics_json or {},
+            "load_test_users": scan.load_test_users,
+            "load_test_duration": scan.load_test_duration,
+        }
 
 
 # ============================================
@@ -309,7 +362,9 @@ async def _run_locust_scan_async(
     target_url: str,
     num_users: int,
     spawn_rate: int,
-    run_time: int
+    run_time: int,
+    login_email: str = None,
+    login_password: str = None,
 ):
     """Background task pour exécuter un test Locust"""
     try:
@@ -324,7 +379,9 @@ async def _run_locust_scan_async(
             num_users=num_users,
             spawn_rate=spawn_rate,
             run_time=run_time,
-            scenario_name=str(scan_id)
+            scenario_name=str(scan_id),
+            login_email=login_email,
+            login_password=login_password,
         )
         
         # Mettre à jour la base de données
@@ -354,3 +411,49 @@ async def _run_locust_scan_async(
     
     finally:
         locust_service.cleanup()
+
+
+async def _run_k6_scan_async(
+    scan_id: UUID,
+    db: AsyncSession,
+    target_url: str,
+    num_users: int,
+    run_time: int,
+    login_email: str = None,
+    login_password: str = None,
+):
+    """Background task pour exécuter un test K6"""
+    try:
+        import time
+        from sqlalchemy import select as sa_select
+
+        k6_service = get_k6_service()
+        start_time = time.time()
+
+        results = k6_service.run_load_test(
+            target_url=target_url,
+            num_users=num_users,
+            run_time=run_time,
+            login_email=login_email,
+            login_password=login_password,
+            scenario_name=str(scan_id),
+        )
+
+        result = await db.execute(sa_select(ScanResult).where(ScanResult.id == scan_id))
+        scan = result.scalars().first()
+        if scan:
+            scan.status = "completed"
+            scan.completed_at = __import__('datetime').datetime.utcnow()
+            scan.execution_time_seconds = int(time.time() - start_time)
+            scan.metrics_json = results
+            await db.commit()
+
+    except Exception as e:
+        print(f"Error running K6 scan: {str(e)}")
+        from sqlalchemy import select as sa_select
+        result = await db.execute(sa_select(ScanResult).where(ScanResult.id == scan_id))
+        scan = result.scalars().first()
+        if scan:
+            scan.status = "failed"
+            scan.error_message = str(e)
+            await db.commit()

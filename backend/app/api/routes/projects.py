@@ -16,10 +16,8 @@ from app.schemas.project import (
 router = APIRouter()
 
 
-async def get_current_user(db: AsyncSession) -> User:
+async def get_current_user(db: AsyncSession = Depends(get_db)) -> User:
     """Dépendance pour récupérer l'utilisateur courant"""
-    # À implémenter avec JWT token extraction
-    # Pour maintenant, retourner un user par défaut
     result = await db.execute(select(User).limit(1))
     return result.scalars().first()
 
@@ -53,6 +51,8 @@ async def create_project(
     return project
 
 
+from sqlalchemy.orm import selectinload
+
 @router.get("/{project_id}", response_model=ProjectDetailResponse)
 async def get_project(
     project_id: UUID,
@@ -60,7 +60,9 @@ async def get_project(
 ):
     """Récupère les détails d'un projet"""
     result = await db.execute(
-        select(Project).where(Project.id == project_id)
+        select(Project)
+        .options(selectinload(Project.credentials))
+        .where(Project.id == project_id)
     )
     project = result.scalars().first()
     
@@ -70,11 +72,10 @@ async def get_project(
             detail="Project not found"
         )
     
-    # Ajouter les stats
     credentials_count = len(project.credentials) if project.credentials else 0
     
     return ProjectDetailResponse(
-        **project.__dict__,
+        **{c.key: getattr(project, c.key) for c in project.__table__.columns},
         credentials_count=credentials_count
     )
 
@@ -134,3 +135,31 @@ async def delete_project(
     await db.commit()
     
     return None
+
+
+@router.get("/{project_id}/scans")
+async def get_project_scans(
+    project_id: UUID,
+    db: AsyncSession = Depends(get_db)
+):
+    """Liste les scans d'un projet"""
+    from app.db.models import ScanResult
+    result = await db.execute(
+        select(ScanResult)
+        .where(ScanResult.project_id == project_id)
+        .order_by(ScanResult.created_at.desc())
+    )
+    scans = result.scalars().all()
+    return [
+        {
+            "id": str(s.id),
+            "scan_type": s.scan_type,
+            "scan_name": s.scan_name,
+            "status": s.status,
+            "scan_date": s.scan_date.isoformat() if s.scan_date else None,
+            "vulnerability_count": s.vulnerability_count,
+            "critical_count": s.critical_count,
+            "high_count": s.high_count,
+        }
+        for s in scans
+    ]

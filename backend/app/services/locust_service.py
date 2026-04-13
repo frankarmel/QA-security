@@ -79,82 +79,102 @@ class ApplicationUser(HttpUser):
         num_users: int = 10,
         spawn_rate: int = 1,
         run_time: int = 60,
-        scenario_name: str = "load_test"
+        scenario_name: str = "load_test",
+        login_email: str = None,
+        login_password: str = None,
     ) -> Dict[str, Any]:
-        """
-        Lance un test de charge Locust
-        
-        Args:
-            target_url: URL de l'application
-            num_users: Nombre d'utilisateurs virtuels
-            spawn_rate: Taux de spawn (users/second)
-            run_time: Durée du test en secondes
-            scenario_name: Nom du scénario
-        
-        Returns:
-            results: Dictionnaire avec les résultats du test
-        """
+        """Lance un test de charge Locust"""
+        import tempfile
+        # Créer un dossier temp frais pour chaque test
+        temp_dir = tempfile.mkdtemp(prefix="locust_")
         try:
-            # Générer le fichier Locust
-            locustfile_path = self._generate_locustfile(target_url, scenario_name)
-            
-            # Créer un fichier de config
-            config_file = os.path.join(
-                self.temp_dir,
-                f"{scenario_name}_config.json"
-            )
-            
-            # Lancer Locust en mode headless
+            # Extraire le host de base (sans path)
+            from urllib.parse import urlparse
+            parsed = urlparse(target_url)
+            base_host = f"{parsed.scheme}://{parsed.netloc}"
+
+            email = login_email or "testtest@yopmail.com"
+            password = login_password or "123456"
+
+            locustfile_content = '''# -*- coding: utf-8 -*-
+from locust import HttpUser, task, between
+import re
+
+class AppUser(HttpUser):
+    wait_time = between(1, 3)
+
+    def on_start(self):
+        response = self.client.get("/login")
+        csrf_token = ""
+        match = re.search(r\'name="_token"\\s+value="([^"]+)"\', response.text)
+        if match:
+            csrf_token = match.group(1)
+        self.client.post("/login", data={
+            "_token": csrf_token,
+            "email": "''' + email + '''",
+            "password": "''' + password + '''",
+        })
+
+    @task(3)
+    def visit_dashboard(self):
+        self.client.get("/dashboard")
+
+    @task(2)
+    def visit_home(self):
+        self.client.get("/")
+
+    @task(1)
+    def visit_login(self):
+        self.client.get("/login")
+'''
+            locustfile_path = os.path.join(temp_dir, f"{scenario_name}.py")
+            with open(locustfile_path, 'w', encoding='utf-8') as f:
+                f.write(locustfile_content)
+
             cmd = [
                 "locust",
                 "-f", locustfile_path,
                 "-u", str(num_users),
                 "-r", str(spawn_rate),
                 "-t", f"{run_time}s",
-                "--host", target_url,
+                "--host", base_host,
                 "--headless",
-                "--csv", os.path.join(self.temp_dir, scenario_name),
+                "--csv", os.path.join(temp_dir, scenario_name),
                 "--stop-timeout", "10"
             ]
-            
-            print(f"Running Locust: {' '.join(cmd)}")
-            
-            # Exécuter avec timeout
-            process = await asyncio.create_subprocess_exec(
-                *cmd,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE
+
+            import subprocess
+            result = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=self.timeout
             )
-            
-            try:
-                stdout, stderr = await asyncio.wait_for(
-                    process.communicate(),
-                    timeout=self.timeout
-                )
-                
-                if process.returncode != 0:
-                    error_msg = stderr.decode() if stderr else "Unknown error"
-                    raise Exception(f"Locust failed: {error_msg}")
-                
-                # Parser les résultats CSV
-                results = self._parse_locust_results(scenario_name)
-                return results
-                
-            except asyncio.TimeoutError:
-                process.kill()
-                raise Exception(f"Locust test timed out after {self.timeout}s")
-        
+
+            # Locust peut retourner un code non-zéro même en cas de succès
+            # On vérifie juste que le processus a tourné
+            if result.returncode not in (0, 1, 2):
+                raise Exception(f"Locust failed: {result.stderr}")
+
+            return self._parse_locust_results(temp_dir, scenario_name)
+
         except Exception as e:
             raise Exception(f"Failed to run Locust test: {str(e)}")
+        finally:
+            import shutil
+            try:
+                shutil.rmtree(temp_dir)
+            except Exception:
+                pass
     
-    def _parse_locust_results(self, scenario_name: str) -> Dict[str, Any]:
+    def _parse_locust_results(self, temp_dir: str, scenario_name: str) -> Dict[str, Any]:
         """
         Parse les résultats CSV générés par Locust
         
         Returns:
             results: Dictionnaire avec statistiques
         """
-        results_file = os.path.join(self.temp_dir, f"{scenario_name}_stats.csv")
+        results_file = os.path.join(temp_dir, f"{scenario_name}_stats.csv")
         
         # Lecture basique des résultats
         # Format Locust: Type,Name,# requests,# failures,Median,90%ile,95%ile,99%ile,

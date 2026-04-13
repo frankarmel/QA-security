@@ -39,6 +39,11 @@ interface ScanResult {
     total_requests: number;
     total_failures: number;
     failure_rate: number;
+    // K6 specific
+    requests_per_second?: number;
+    avg_response_time?: number;
+    p95_response_time?: number;
+    max_response_time?: number;
     endpoints?: Array<{
       name: string;
       requests: number;
@@ -230,56 +235,100 @@ export default function ScanResultPage() {
             <div className="grid gap-4 md:grid-cols-4">
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium text-gray-600">
-                    Total Requests
-                  </CardTitle>
+                  <CardTitle className="text-sm font-medium text-gray-600">Total Requests</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-gray-900">
-                    {scan.metrics_json.total_requests}
-                  </div>
+                  <div className="text-2xl font-bold text-gray-900">{scan.metrics_json?.total_requests ?? 0}</div>
                 </CardContent>
               </Card>
-
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium text-gray-600">
-                    Failures
-                  </CardTitle>
+                  <CardTitle className="text-sm font-medium text-gray-600">Failures</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-gray-900">
-                    {scan.metrics_json.total_failures}
-                  </div>
+                  <div className="text-2xl font-bold text-gray-900">{scan.metrics_json?.total_failures ?? 0}</div>
                 </CardContent>
               </Card>
-
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium text-gray-600">
-                    Failure Rate
-                  </CardTitle>
+                  <CardTitle className="text-sm font-medium text-gray-600">Failure Rate</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-gray-900">
-                    {scan.metrics_json.failure_rate.toFixed(2)}%
-                  </div>
+                  <div className="text-2xl font-bold text-gray-900">{scan.metrics_json?.failure_rate?.toFixed(2) ?? '0.00'}%</div>
                 </CardContent>
               </Card>
-
               <Card>
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-sm font-medium text-gray-600">
-                    Virtual Users
-                  </CardTitle>
+                  <CardTitle className="text-sm font-medium text-gray-600">Virtual Users</CardTitle>
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold text-gray-900">
-                    {scan.load_test_users}
-                  </div>
+                  <div className="text-2xl font-bold text-gray-900">{scan.load_test_users}</div>
                 </CardContent>
               </Card>
             </div>
+          )}
+
+          {scan.scan_type === 'k6' && (
+            <div className="grid gap-4 md:grid-cols-4">
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium text-gray-600">Total Requests</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold text-gray-900">{scan.metrics_json?.total_requests ?? 0}</div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium text-gray-600">Req/s</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold text-gray-900">{scan.metrics_json?.requests_per_second ?? 0}</div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium text-gray-600">Failure Rate</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className={`text-2xl font-bold ${(scan.metrics_json?.failure_rate ?? 0) > 5 ? 'text-red-600' : 'text-green-600'}`}>
+                    {scan.metrics_json?.failure_rate ?? '0.00'}%
+                  </div>
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-sm font-medium text-gray-600">Virtual Users</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="text-2xl font-bold text-gray-900">{scan.load_test_users}</div>
+                </CardContent>
+              </Card>
+            </div>
+          )}
+
+          {scan.scan_type === 'k6' && scan.metrics_json?.total_requests > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle>K6 Performance Metrics</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="grid gap-4 md:grid-cols-3">
+                  <div className="rounded-lg bg-gray-50 p-4">
+                    <p className="text-sm text-gray-500">Avg Response Time</p>
+                    <p className="text-2xl font-bold text-gray-900">{scan.metrics_json?.avg_response_time ?? 0} ms</p>
+                  </div>
+                  <div className="rounded-lg bg-gray-50 p-4">
+                    <p className="text-sm text-gray-500">P95 Response Time</p>
+                    <p className="text-2xl font-bold text-gray-900">{scan.metrics_json?.p95_response_time ?? 0} ms</p>
+                  </div>
+                  <div className="rounded-lg bg-gray-50 p-4">
+                    <p className="text-sm text-gray-500">Max Response Time</p>
+                    <p className="text-2xl font-bold text-gray-900">{scan.metrics_json?.max_response_time ?? 0} ms</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
           )}
 
           {/* Details */}

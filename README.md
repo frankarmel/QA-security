@@ -1,197 +1,197 @@
 # QA Security Platform
 
-Plateforme de test QA sécurité pour applications bancaires. Combines OWASP ZAP scanning and Locust load testing.
+Plateforme de test QA sécurité — OWASP ZAP + K6 + Locust + Next.js + FastAPI + PostgreSQL.
 
-## Architecture
+---
 
-- **Backend**: FastAPI (Python) + PostgreSQL
-- **Frontend**: Next.js 16 (TypeScript/React)
-- **Security Scanners**: OWASP ZAP + Locust
-- **Deployment**: Docker + Local Network
+## Démarrage rapide
 
-## Prerequisites
-
-- Python 3.10+
+### Prérequis
+- Docker Desktop (doit être lancé)
 - Node.js 18+
-- PostgreSQL 14+
-- Docker (optional)
-- OWASP ZAP installed locally or via Docker
+- Python 3.10+
 
-## Installation
+---
 
-### 1. Database Setup
+## 1. Lancer les services Docker (PostgreSQL + ZAP)
 
-```bash
-# Create PostgreSQL database
-createdb qa_security
-
-# Export database URL
-export DATABASE_URL="postgresql://user:password@localhost:5432/qa_security"
+```powershell
+cd "C:\Users\youdo\Documents\Development\IT\QA PRO\QA PRO"
+docker-compose up -d postgres zap
 ```
 
-### 2. Backend Setup
-
-```bash
-cd backend
-
-# Install dependencies using uv
-uv pip install -r pyproject.toml
-
-# Initialize database
-python scripts/setup-db.py
-
-# Create .env file
-cp .env.example .env
-# Edit .env with your configuration
+Vérifier que les containers tournent :
+```powershell
+docker ps
 ```
 
-### 3. Frontend Setup
+---
 
-```bash
-# Install dependencies
-pnpm install
+## 2. Lancer le Backend (FastAPI)
 
-# Create .env.local
-echo "NEXT_PUBLIC_BACKEND_URL=http://localhost:8000" > .env.local
-```
-
-## Running the Application
-
-### Start Backend
-
-```bash
-cd backend
+```powershell
+cd "C:\Users\youdo\Documents\Development\IT\QA PRO\QA PRO\backend"
+venv\Scripts\activate
 uvicorn main:app --reload --port 8000
 ```
 
-### Start Frontend
+API disponible sur : http://localhost:8000  
+Documentation Swagger : http://localhost:8000/docs
 
-```bash
-pnpm dev
+---
+
+## 3. Lancer le Frontend (Next.js)
+
+Ouvrir un **nouveau terminal** :
+
+```powershell
+cd "C:\Users\youdo\Documents\Development\IT\QA PRO\QA PRO"
+npm run dev
 ```
 
-### Start OWASP ZAP (separate terminal)
+Application disponible sur : http://localhost:3000
 
-```bash
-# Docker
-docker run -t owasp/zap2docker-stable zap.sh -cmd \
-  -port 8080 \
-  -host 0.0.0.0
+---
 
-# Or native installation
-zaproxy
+## 4. K6 (Load Testing)
+
+K6 tourne via Docker automatiquement quand tu lances un scan K6 depuis l'interface.  
+Pour télécharger l'image manuellement :
+
+```powershell
+docker pull grafana/k6:latest
 ```
 
-## API Documentation
+---
 
-Once backend is running:
-- Swagger UI: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
+## 5. Locust (Load Testing)
 
-## Default Users
+Locust tourne en subprocess Python automatiquement depuis le backend.  
+Pas besoin de le lancer manuellement.
 
-For development, you can create users via:
-- POST /api/auth/register
-- POST /api/auth/login
+---
 
-## Project Structure
+## Arrêter les services
+
+### Arrêter le backend
+Dans le terminal du backend : `CTRL+C`
+
+### Arrêter le frontend
+Dans le terminal du frontend : `CTRL+C`
+
+### Arrêter les containers Docker
+```powershell
+cd "C:\Users\youdo\Documents\Development\IT\QA PRO\QA PRO"
+docker-compose stop
+```
+
+### Arrêter ET supprimer les containers (libère plus de mémoire)
+```powershell
+docker-compose down
+```
+
+> **Note :** `docker-compose down` ne supprime pas les données PostgreSQL (elles sont dans un volume persistant).
+
+---
+
+## Quand tu fermes ta machine / fin de journée
+
+1. Arrêter backend : `CTRL+C` dans le terminal backend
+2. Arrêter frontend : `CTRL+C` dans le terminal frontend
+3. Arrêter Docker :
+```powershell
+docker-compose down
+```
+4. Fermer Docker Desktop depuis la barre des tâches (clic droit → Quit Docker Desktop)
+
+---
+
+## Quand tu reprends le lendemain
+
+1. Ouvrir Docker Desktop
+2. Attendre que Docker soit prêt (icône dans la barre des tâches)
+3. Lancer les containers :
+```powershell
+cd "C:\Users\youdo\Documents\Development\IT\QA PRO\QA PRO"
+docker-compose up -d postgres zap
+```
+4. Lancer le backend :
+```powershell
+cd "C:\Users\youdo\Documents\Development\IT\QA PRO\QA PRO\backend"
+venv\Scripts\activate
+uvicorn main:app --reload --port 8000
+```
+5. Lancer le frontend dans un nouveau terminal :
+```powershell
+cd "C:\Users\youdo\Documents\Development\IT\QA PRO\QA PRO"
+npm run dev
+```
+
+---
+
+## Pousser le code sur GitHub
+
+### Première fois (initialiser le repo)
+
+```powershell
+cd "C:\Users\youdo\Documents\Development\IT\QA PRO\QA PRO"
+git init
+git add .
+git commit -m "Initial commit"
+git branch -M main
+git remote add origin https://github.com/TON_USERNAME/TON_REPO.git
+git push -u origin main
+```
+
+> Remplace `TON_USERNAME` et `TON_REPO` par ton nom d'utilisateur et le nom du repo GitHub.
+
+### Les fois suivantes
+
+```powershell
+cd "C:\Users\youdo\Documents\Development\IT\QA PRO\QA PRO"
+git add .
+git commit -m "Description de tes changements"
+git push
+```
+
+### Vérifier l'état des fichiers modifiés
+
+```powershell
+git status
+```
+
+### Voir l'historique des commits
+
+```powershell
+git log --oneline
+```
+
+---
+
+## Identifiants par défaut
+
+| Service | URL | Email | Password |
+|---------|-----|-------|----------|
+| Application | http://localhost:3000 | admin@qaplatform.com | admin123 |
+| API Swagger | http://localhost:8000/docs | — | — |
+| PostgreSQL | localhost:5432 | postgres | postgres |
+| ZAP API | http://localhost:8080 | — | — |
+
+---
+
+## Structure du projet
 
 ```
-.
-├── app/                      # Next.js frontend
-│   ├── api/                  # API proxy routes
-│   ├── auth/                 # Authentication pages
-│   ├── dashboard/            # Dashboard pages
-│   └── page.tsx              # Home page
-├── backend/                  # FastAPI backend
+QA PRO/
+├── app/                    # Frontend Next.js
+├── backend/                # Backend FastAPI
 │   ├── app/
-│   │   ├── api/routes/       # API endpoints
-│   │   ├── core/             # Configuration & security
-│   │   ├── db/               # Database models
-│   │   ├── schemas/          # Pydantic schemas
-│   │   └── services/         # Business logic (ZAP, Locust)
-│   ├── scripts/              # Database setup
-│   └── main.py               # FastAPI app
-├── scripts/                  # Utility scripts
+│   │   ├── api/routes/     # Endpoints API
+│   │   ├── services/       # ZAP, K6, Locust
+│   │   └── db/             # Modèles PostgreSQL
+│   └── main.py
+├── components/             # Composants UI
+├── lib/                    # Auth context
+├── docker-compose.yml
 └── README.md
 ```
-
-## Features Implemented
-
-### Phase 1: Infrastructure ✓
-- PostgreSQL schema with all tables
-- SQLAlchemy models
-- Database initialization script
-
-### Phase 2: Backend ✓
-- FastAPI application setup
-- Authentication (register, login, JWT)
-- Project management (CRUD)
-- Credential management (AES-256 encryption)
-- ZAP service integration
-- Locust service integration
-
-### Phase 3: Frontend (In Progress)
-- Home page
-- Login/Register pages
-- Dashboard
-- (To implement: Projects list, Scan creation, Results viewer)
-
-### Phase 4: Reports (TODO)
-- HTML interactive reports
-- PDF export
-
-### Phase 5: Security (TODO)
-- Complete audit logging
-- Rate limiting
-- Input validation
-
-## Security Notes
-
-1. **Credential Encryption**: All credentials are encrypted using Fernet (AES-256) with PBKDF2 key derivation
-2. **Password Hashing**: User passwords are hashed with bcrypt
-3. **JWT Authentication**: Token-based authentication for API
-4. **Network**: Designed for local network only (no external VPN needed)
-
-## Environment Variables
-
-### Backend (.env)
-```
-DATABASE_URL=postgresql+asyncpg://user:password@localhost/qa_security
-SECRET_KEY=your-secret-key
-ENCRYPTION_KEY=your-encryption-key
-ZAP_URL=http://localhost:8080
-SERVER_HOST=0.0.0.0
-SERVER_PORT=8000
-DEBUG=False
-```
-
-### Frontend (.env.local)
-```
-NEXT_PUBLIC_BACKEND_URL=http://localhost:8000
-```
-
-## Development Tips
-
-1. **Enable Debug Mode**: Set `DEBUG=True` in backend .env for detailed error messages
-2. **Database Migrations**: Use `setup-db.py` to reset database
-3. **ZAP Health Check**: POST to `/health` to verify ZAP connectivity
-4. **Locust Files**: Dynamically generated at runtime in `/tmp/locust_*`
-
-## Known Limitations
-
-- V1 MVP: ZAP + Locust only (Nuclei in V2)
-- Load testing requires Locust installed: `pip install locust`
-- Single-threaded scan execution (parallel scans in V2)
-
-## Deployment
-
-See `docker-compose.yml` for production deployment with containers.
-
-## Support
-
-For issues or questions, check the documentation or create an issue in the repository.
-
-## License
-
-Confidential - Banking Security Platform

@@ -32,8 +32,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const savedToken = localStorage.getItem('auth_token');
     if (savedToken) {
       setToken(savedToken);
-      // Vous pouvez faire une requête pour vérifier le token ici
-      setIsLoading(false);
+      // Récupérer les infos utilisateur depuis le token JWT
+      try {
+        const payload = JSON.parse(atob(savedToken.split('.')[1]));
+        // Faire une requête pour récupérer le profil complet
+        fetch('/api/proxy/api/auth/me', {
+          headers: { Authorization: `Bearer ${savedToken}` },
+        })
+          .then((r) => r.json())
+          .then((data) => {
+            if (data.id) setUser(data);
+          })
+          .catch(() => {})
+          .finally(() => setIsLoading(false));
+      } catch {
+        setIsLoading(false);
+      }
     } else {
       setIsLoading(false);
     }
