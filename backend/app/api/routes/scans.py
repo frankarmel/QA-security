@@ -22,6 +22,36 @@ from app.core.security import CredentialEncryption
 router = APIRouter()
 
 
+@router.get("/", summary="Liste tous les scans")
+async def list_all_scans(db: AsyncSession = Depends(get_db)):
+    """Retourne tous les scans triés par date décroissante"""
+    result = await db.execute(
+        select(ScanResult).order_by(ScanResult.created_at.desc())
+    )
+    scans = result.scalars().all()
+    return [
+        {
+            "id": str(s.id),
+            "project_id": str(s.project_id),
+            "scan_type": s.scan_type,
+            "scan_name": s.scan_name,
+            "target_url": s.target_url,
+            "status": s.status,
+            "scan_date": s.scan_date.isoformat() if s.scan_date else None,
+            "completed_at": s.completed_at.isoformat() if s.completed_at else None,
+            "execution_time_seconds": s.execution_time_seconds,
+            "vulnerability_count": s.vulnerability_count or 0,
+            "critical_count": s.critical_count or 0,
+            "high_count": s.high_count or 0,
+            "medium_count": s.medium_count or 0,
+            "low_count": s.low_count or 0,
+            "load_test_users": s.load_test_users,
+            "metrics_json": s.metrics_json or {},
+        }
+        for s in scans
+    ]
+
+
 @router.post("/zap/start", response_model=ZAPResultResponse, status_code=status.HTTP_201_CREATED)
 async def start_zap_scan(
     project_id: UUID,
